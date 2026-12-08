@@ -10,6 +10,7 @@ import { ToolIcon } from "@/components/ToolIcon";
 import MergePdfTool from "@/components/tools/MergePdfTool";
 import OrganizePdfTool from "@/components/tools/OrganizePdfTool";
 import ImagesToPdfTool from "@/components/tools/ImagesToPdfTool";
+import PdfToImagesTool from "@/components/tools/PdfToImagesTool";
 import BackendStudioTool from "@/components/tools/BackendStudioTool";
 
 export default function ToolPage() {
@@ -79,6 +80,8 @@ export default function ToolPage() {
           <OrganizePdfTool initialFile={handoffFile} />
         ) : tool.id === "images-to-pdf" ? (
           <ImagesToPdfTool initialFile={handoffFile} />
+        ) : tool.id === "pdf-to-images" ? (
+          <PdfToImagesTool initialFile={handoffFile} />
         ) : (
           <BackendStudioTool tool={tool} initialFile={handoffFile} />
         )}

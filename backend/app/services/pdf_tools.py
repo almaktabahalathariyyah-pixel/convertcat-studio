@@ -6,6 +6,7 @@ Backend PDF Power Tools:
 - Watermark PDF (Thai / English text watermark with opacity & rotation)
 """
 
+import gc
 import io
 import zipfile
 from pathlib import Path
@@ -55,6 +56,10 @@ def pdf_to_images(
             img.save(page_file, format="WEBP", quality=quality)
         else:
             img.save(page_file, format="PNG", optimize=True)
+        img.close()
+        pix = None
+        if idx % 5 == 4:
+            gc.collect()
         out_files.append(page_file)
 
     doc.close()

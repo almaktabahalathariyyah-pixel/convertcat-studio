@@ -42,9 +42,11 @@ export default function BackendJobRunner({
 
   useEffect(() => {
     if (job.status === "completed" || job.status === "failed") return;
+    let consecutiveErrors = 0;
     const timer = setInterval(async () => {
       try {
         const latest = await getJob(job.job_id);
+        consecutiveErrors = 0;
         setJob(latest);
         if (latest.status === "completed" && latest.download_url) {
           rewardPetForConversion();
@@ -62,9 +64,16 @@ export default function BackendJobRunner({
           });
         }
       } catch (e) {
-        setJob((prev) => ({ ...prev, status: "failed", error: String(e) }));
+        consecutiveErrors += 1;
+        if (consecutiveErrors >= 8) {
+          const msg =
+            lang === "th"
+              ? "เชื่อมต่อเซิร์ฟเวอร์ขาดหายชั่วคราว (อาจเกิดจากไฟล์ขนาดใหญ่เกินหน่วยความจำฟรี หรือเซิร์ฟเวอร์กำลังตื่น) กรุณาลองใหม่อีกครั้ง"
+              : `Connection interrupted (${String(e)}). Please try again.`;
+          setJob((prev) => ({ ...prev, status: "failed", error: msg }));
+        }
       }
-    }, 800);
+    }, 1200);
     return () => clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [job.job_id, job.status]);

@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { Lang, UI_TEXT } from "@/lib/i18n";
+import { fetchHealth } from "@/lib/api";
 import {
   addHistoryItem,
   clearHistoryStorage,
@@ -49,6 +50,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     document.documentElement.classList.toggle("dark", isDark);
 
     setHistory(loadHistory());
+    // Silently wake up Render Free backend while the user browses
+    fetchHealth().catch(() => {});
   }, []);
 
   const setLang = (l: Lang) => {
