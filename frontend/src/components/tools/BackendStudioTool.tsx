@@ -33,6 +33,8 @@ export default function BackendStudioTool({
   const [rememberGeminiKey, setRememberGeminiKey] = useState(true);
   const [serverHasGemini, setServerHasGemini] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
+  const [pageScope, setPageScope] = useState<"all" | "custom">("all");
+  const [pageRange, setPageRange] = useState("");
 
   useEffect(() => {
     const saved = localStorage.getItem("convertcat_gemini_key");
@@ -107,6 +109,9 @@ export default function BackendStudioTool({
         fd.append("fix_thai_vowels", String(fixThai));
         fd.append("font_name", thaiFont);
         fd.append("use_gemini_ocr", String(useGemini));
+        if (pageScope === "custom" && pageRange.trim()) {
+          fd.append("page_range", pageRange.trim());
+        }
         if (useGemini && geminiKey.trim()) {
           headers["X-Gemini-Api-Key"] = geminiKey.trim();
           if (rememberGeminiKey) {
@@ -326,6 +331,45 @@ export default function BackendStudioTool({
                   </p>
                 </button>
               </div>
+            </div>
+
+            {/* Page Range Selection (All vs Specific Pages) */}
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <span className="text-xs font-bold text-neutral-500 dark:text-neutral-400">
+                {lang === "th" ? "หน้าที่ต้องการแปลง:" : "Pages:"}
+              </span>
+              <button
+                type="button"
+                onClick={() => setPageScope("all")}
+                className={`rounded-full px-3 py-1 text-xs font-bold transition ${
+                  pageScope === "all"
+                    ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900"
+                    : "border border-neutral-200 bg-white text-neutral-600 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300"
+                }`}
+              >
+                {lang === "th" ? "ทุกหน้า" : "All pages"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setPageScope("custom")}
+                className={`rounded-full px-3 py-1 text-xs font-bold transition ${
+                  pageScope === "custom"
+                    ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900"
+                    : "border border-neutral-200 bg-white text-neutral-600 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300"
+                }`}
+              >
+                {lang === "th" ? "เลือกเฉพาะบางหน้า" : "Specific pages"}
+              </button>
+
+              {pageScope === "custom" && (
+                <input
+                  type="text"
+                  value={pageRange}
+                  onChange={(e) => setPageRange(e.target.value)}
+                  placeholder={lang === "th" ? "เช่น 1-3, 5, 8" : "e.g. 1-3, 5, 8"}
+                  className="animate-fade-up w-44 rounded-full border border-neutral-300 bg-white px-3.5 py-1 text-xs font-medium text-neutral-900 focus:border-neutral-900 focus:outline-none dark:border-neutral-700 dark:bg-neutral-900 dark:text-white"
+                />
+              )}
             </div>
 
             {/* Collapsible Advanced Settings for power users */}

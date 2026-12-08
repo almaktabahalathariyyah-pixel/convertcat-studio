@@ -1,30 +1,77 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import JSZip from "jszip";
 import { Download, Images, UploadCloud } from "lucide-react";
 import { useApp } from "@/components/AppContext";
 import { formatBytes } from "@/lib/tools";
 import { rewardPetForConversion } from "@/lib/pet";
 
+function parsePageRange(raw: string, total: number): number[] {
+  const trimmed = raw.trim();
+  if (!trimmed) return Array.from({ length: total }, (_, i) => i + 1);
+  const set = new Set<number>();
+  for (const part of trimmed.split(",")) {
+    const token = part.trim();
+    if (!token) continue;
+    if (token.includes("-")) {
+      const [a, b] = token.split("-").map((s) => parseInt(s.trim(), 10));
+      if (!isNaN(a) && !isNaN(b)) {
+        const start = Math.max(1, Math.min(a, b));
+        const end = Math.min(total, Math.max(a, b));
+        for (let p = start; p <= end; p++) set.add(p);
+      }
+    } else {
+      const p = parseInt(token, 10);
+      if (!isNaN(p) && p >= 1 && p <= total) set.add(p);
+    }
+  }
+  return Array.from(set).sort((a, b) => a - b);
+}
+
 export default function PdfToImagesTool({ initialFile }: { initialFile?: File | null }) {
   const { lang, pushHistory } = useApp();
   const [file, setFile] = useState<File | null>(null);
+  const [totalPages, setTotalPages] = useState<number>(0);
+  const [pageScope, setPageScope] = useState<"all" | "custom">("all");
+  const [pageRange, setPageRange] = useState("");
   const [fmt, setFmt] = useState<"png" | "jpg" | "webp">("png");
-  const [scale, setScale] = useState<number>(2); // 1.5=normal, 2=sharp, 3=print
+  const [scale, setScale] = useState<number>(2);
   const [converting, setConverting] = useState(false);
   const [progress, setProgress] = useState(0);
-  const [previews, setPreviews] = useState<string[]>([]);
+  const [previews, setPreviews] = useState<{ pageNum: number; url: string }[]>([]);
   const [downloadUrl, setDownloadUrl] = useState<string | null>(null);
   const [downloadName, setDownloadName] = useState("images.zip");
   const [downloadSize, setDownloadSize] = useState(0);
   const [error, setError] = useState("");
 
+  const inspectFile = async (f: File) => {
+    setFile(f);
+    setDownloadUrl(null);
+    setPreviews([]);
+    setError("");
+    try {
+      const pdfjs = await import("pdfjs-dist");
+      pdfjs.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`;
+      const buf = await f.arrayBuffer();
+      const pdf = await pdfjs.getDocument({ data: buf }).promise;
+      setTotalPages(pdf.numPages);
+    } catch {
+      setTotalPages(0);
+    }
+  };
+
   useEffect(() => {
     if (initialFile && initialFile.name.toLowerCase().endsWith(".pdf")) {
-      setFile(initialFile);
+      inspectFile(initialFile);
     }
   }, [initialFile]);
+
+  const selectedPages = useMemo(() => {
+    if (!totalPages) return [];
+    if (pageScope === "all") return Array.from({ length: totalPages }, (_, i) => i + 1);
+    return parsePageRange(pageRange, totalPages);
+  }, [pageScope, pageRange, totalPages]);
 
   const handleConvert = async () => {
     if (!file) return;
@@ -40,14 +87,26 @@ export default function PdfToImagesTool({ initialFile }: { initialFile?: File | 
 
       const buf = await file.arrayBuffer();
       const pdf = await pdfjs.getDocument({ data: buf }).promise;
-      const total = pdf.numPages;
+      const pagesToRender =
+        pageScope === "custom" && pageRange.trim()
+          ? parsePageRange(pageRange, pdf.numPages)
+          : Array.from({ length: pdf.numPages }, (_, i) => i + 1);
+
+      if (pagesToRender.length === 0) {
+        throw new Error(
+          lang === "th"
+            ? `ไม่พบหน้าที่ระบุ (ไฟล์นี้มีทั้งหมด ${pdf.numPages} หน้า)`
+            : `No valid pages matched (PDF has ${pdf.numPages} pages)`
+        );
+      }
+
       const mime = fmt === "jpg" ? "image/jpeg" : fmt === "webp" ? "image/webp" : "image/png";
       const stem = file.name.replace(/\.pdf$/i, "");
+      const blobs: { pageNum: number; name: string; blob: Blob; url: string }[] = [];
 
-      const blobs: { name: string; blob: Blob; url: string }[] = [];
-
-      for (let i = 1; i <= total; i++) {
-        const page = await pdf.getPage(i);
+      for (let idx = 0; idx < pagesToRender.length; idx++) {
+        const pageNum = pagesToRender[idx];
+        const page = await pdf.getPage(pageNum);
         const viewport = page.getViewport({ scale });
         const canvas = document.createElement("canvas");
         canvas.width = viewport.width;
@@ -63,17 +122,19 @@ export default function PdfToImagesTool({ initialFile }: { initialFile?: File | 
         const blob = await new Promise<Blob>((resolve) =>
           canvas.toBlob((b) => resolve(b!), mime, 0.92)
         );
-        const pageName = `${stem}_page_${String(i).padStart(3, "0")}.${fmt}`;
-        blobs.push({ name: pageName, blob, url: URL.createObjectURL(blob) });
-        setProgress(Math.round((i / total) * 90));
+        const pageName = `${stem}_page_${String(pageNum).padStart(3, "0")}.${fmt}`;
+        blobs.push({ pageNum, name: pageName, blob, url: URL.createObjectURL(blob) });
+        setProgress(Math.round(((idx + 1) / pagesToRender.length) * 90));
       }
 
-      setPreviews(blobs.slice(0, 8).map((b) => b.url));
+      setPreviews(blobs.slice(0, 12).map((b) => ({ pageNum: b.pageNum, url: b.url })));
 
+      let outSize = 0;
       if (blobs.length === 1) {
         setDownloadUrl(blobs[0].url);
         setDownloadName(blobs[0].name);
-        setDownloadSize(blobs[0].blob.size);
+        outSize = blobs[0].blob.size;
+        setDownloadSize(outSize);
       } else {
         const zip = new JSZip();
         blobs.forEach((b) => zip.file(b.name, b.blob));
@@ -81,7 +142,8 @@ export default function PdfToImagesTool({ initialFile }: { initialFile?: File | 
         const outName = `${stem}_images.zip`;
         setDownloadUrl(URL.createObjectURL(zipBlob));
         setDownloadName(outName);
-        setDownloadSize(zipBlob.size);
+        outSize = zipBlob.size;
+        setDownloadSize(outSize);
       }
 
       setProgress(100);
@@ -92,12 +154,12 @@ export default function PdfToImagesTool({ initialFile }: { initialFile?: File | 
         toolNameTh: "PDF เป็นรูปภาพ",
         toolNameEn: "PDF to Images",
         filename: blobs.length === 1 ? blobs[0].name : `${stem}_images.zip`,
-        outputSize: downloadSize || blobs[0].blob.size,
+        outputSize: outSize,
         createdAt: new Date().toISOString(),
         mode: "client",
       });
     } catch (e) {
-      setError(String(e));
+      setError(e instanceof Error ? e.message : String(e));
     } finally {
       setConverting(false);
     }
@@ -109,7 +171,7 @@ export default function PdfToImagesTool({ initialFile }: { initialFile?: File | 
         <UploadCloud className="h-9 w-9 text-neutral-800 dark:text-neutral-200" />
         <span className="mt-2.5 text-sm font-bold text-neutral-900 dark:text-white">
           {file
-            ? `${file.name} (${formatBytes(file.size)})`
+            ? `${file.name} (${formatBytes(file.size)}${totalPages ? ` • ${totalPages} ${lang === "th" ? "หน้า" : "pages"}` : ""})`
             : lang === "th"
             ? "คลิกหรือลากไฟล์ PDF มาวางที่นี่ (แปลงไวในเครื่องทันที!)"
             : "Click or drop a PDF here (Instant in-browser conversion!)"}
@@ -120,44 +182,89 @@ export default function PdfToImagesTool({ initialFile }: { initialFile?: File | 
           className="hidden"
           onChange={(e) => {
             const f = e.target.files?.[0];
-            if (f) {
-              setFile(f);
-              setDownloadUrl(null);
-              setPreviews([]);
-            }
+            if (f) inspectFile(f);
           }}
         />
       </label>
 
-      <div className="minimal-card grid grid-cols-1 gap-4 rounded-[24px] p-5 sm:grid-cols-2">
-        <div>
-          <label className="text-xs font-bold text-neutral-600 dark:text-neutral-300">
-            {lang === "th" ? "สกุลรูปภาพ" : "Image Format"}
-          </label>
-          <select
-            value={fmt}
-            onChange={(e) => setFmt(e.target.value as "png" | "jpg" | "webp")}
-            className="mt-1 w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm dark:border-neutral-700 dark:bg-neutral-800"
-          >
-            <option value="png">PNG (คมชัดสูงสุด)</option>
-            <option value="jpg">JPG (ไฟล์เล็ก ส่งไลน์ไว)</option>
-            <option value="webp">WebP (ไฟล์เล็กมาก)</option>
-          </select>
+      <div className="minimal-card space-y-4 rounded-[24px] p-5">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <label className="text-xs font-bold text-neutral-600 dark:text-neutral-300">
+              {lang === "th" ? "สกุลรูปภาพ" : "Image Format"}
+            </label>
+            <select
+              value={fmt}
+              onChange={(e) => setFmt(e.target.value as "png" | "jpg" | "webp")}
+              className="mt-1 w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm dark:border-neutral-700 dark:bg-neutral-800"
+            >
+              <option value="png">PNG (คมชัดสูงสุด)</option>
+              <option value="jpg">JPG (ไฟล์เล็ก ส่งไลน์ไว)</option>
+              <option value="webp">WebP (ไฟล์เล็กมาก)</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="text-xs font-bold text-neutral-600 dark:text-neutral-300">
+              {lang === "th" ? "ความคมชัด" : "Quality"}
+            </label>
+            <select
+              value={scale}
+              onChange={(e) => setScale(Number(e.target.value))}
+              className="mt-1 w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm dark:border-neutral-700 dark:bg-neutral-800"
+            >
+              <option value={1.5}>{lang === "th" ? "มาตรฐาน (ไวสุด ไฟล์เล็ก)" : "Standard (Fastest)"}</option>
+              <option value={2}>{lang === "th" ? "คมชัดสูง (แนะนำ)" : "High (Recommended)"}</option>
+              <option value={3}>{lang === "th" ? "คมชัดระดับสิ่งพิมพ์" : "Print Quality"}</option>
+            </select>
+          </div>
         </div>
 
-        <div>
-          <label className="text-xs font-bold text-neutral-600 dark:text-neutral-300">
-            {lang === "th" ? "ความคมชัด" : "Quality"}
-          </label>
-          <select
-            value={scale}
-            onChange={(e) => setScale(Number(e.target.value))}
-            className="mt-1 w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 text-sm dark:border-neutral-700 dark:bg-neutral-800"
+        {/* Specific Page Range Picker */}
+        <div className="flex flex-wrap items-center gap-2 border-t border-neutral-100 pt-3 dark:border-neutral-800">
+          <span className="text-xs font-bold text-neutral-500 dark:text-neutral-400">
+            {lang === "th" ? "หน้าที่ต้องการแปลง:" : "Pages:"}
+          </span>
+          <button
+            type="button"
+            onClick={() => setPageScope("all")}
+            className={`rounded-full px-3 py-1 text-xs font-bold transition ${
+              pageScope === "all"
+                ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900"
+                : "border border-neutral-200 bg-white text-neutral-600 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300"
+            }`}
           >
-            <option value={1.5}>{lang === "th" ? "มาตรฐาน (ไวสุด ไฟล์เล็ก)" : "Standard (Fastest)"}</option>
-            <option value={2}>{lang === "th" ? "คมชัดสูง (แนะนำ)" : "High (Recommended)"}</option>
-            <option value={3}>{lang === "th" ? "คมชัดระดับสิ่งพิมพ์" : "Print Quality"}</option>
-          </select>
+            {lang === "th" ? "ทุกหน้า" : "All pages"}
+          </button>
+          <button
+            type="button"
+            onClick={() => setPageScope("custom")}
+            className={`rounded-full px-3 py-1 text-xs font-bold transition ${
+              pageScope === "custom"
+                ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900"
+                : "border border-neutral-200 bg-white text-neutral-600 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300"
+            }`}
+          >
+            {lang === "th" ? "เลือกเฉพาะบางหน้า" : "Specific pages"}
+          </button>
+
+          {pageScope === "custom" && (
+            <input
+              type="text"
+              value={pageRange}
+              onChange={(e) => setPageRange(e.target.value)}
+              placeholder={lang === "th" ? "เช่น 1-3, 5, 8" : "e.g. 1-3, 5, 8"}
+              className="animate-fade-up w-44 rounded-full border border-neutral-300 bg-white px-3.5 py-1 text-xs font-medium text-neutral-900 focus:border-neutral-900 focus:outline-none dark:border-neutral-700 dark:bg-neutral-900 dark:text-white"
+            />
+          )}
+
+          {totalPages > 0 && pageScope === "custom" && pageRange.trim() && (
+            <span className="rounded-full bg-neutral-100 px-2.5 py-0.5 text-[11px] font-bold text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+              {lang === "th"
+                ? `เลือก ${selectedPages.length} จาก ${totalPages} หน้า`
+                : `${selectedPages.length} of ${totalPages} pages`}
+            </span>
+          )}
         </div>
       </div>
 
@@ -209,12 +316,16 @@ export default function PdfToImagesTool({ initialFile }: { initialFile?: File | 
 
       {previews.length > 0 && (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {previews.map((src, i) => (
-            <div key={i} className="minimal-card overflow-hidden rounded-2xl p-2">
+          {previews.map((item) => (
+            <div key={item.pageNum} className="minimal-card overflow-hidden rounded-2xl p-2">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={src} alt={`Page ${i + 1}`} className="h-40 w-full object-contain rounded-xl bg-neutral-50" />
+              <img
+                src={item.url}
+                alt={`Page ${item.pageNum}`}
+                className="h-40 w-full rounded-xl bg-neutral-50 object-contain"
+              />
               <div className="mt-1.5 text-center font-mono text-[10px] font-bold text-neutral-400">
-                #{i + 1}
+                #{item.pageNum}
               </div>
             </div>
           ))}

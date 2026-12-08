@@ -183,6 +183,40 @@ def _append_markdown_like_text(doc: Document, text: str, font_name: str) -> None
     flush_table()
 
 
+def parse_page_range(page_range: str, total_pages: int) -> List[int]:
+    """Parse 1-based page range string like '1-3, 5, 8-10' into sorted unique 0-based indices."""
+    raw = (page_range or "").strip()
+    if not raw:
+        return list(range(total_pages))
+
+    indices = set()
+    for part in raw.split(","):
+        token = part.strip()
+        if not token:
+            continue
+        if "-" in token:
+            bounds = token.split("-", 1)
+            try:
+                start = max(1, int(bounds[0].strip()))
+                end = min(total_pages, int(bounds[1].strip()))
+                for p in range(start, end + 1):
+                    indices.add(p - 1)
+            except ValueError:
+                continue
+        else:
+            try:
+                p = int(token)
+                if 1 <= p <= total_pages:
+                    indices.add(p - 1)
+            except ValueError:
+                continue
+
+    result = sorted(indices)
+    if not result:
+        raise ValueError(f"ไม่พบหน้าที่ระบุในช่วง '{raw}' (ไฟล์นี้มีทั้งหมด {total_pages} หน้า)")
+    return result
+
+
 def convert_pdf_to_word(
     input_pdf: Path,
     output_docx: Path,
@@ -192,15 +226,32 @@ def convert_pdf_to_word(
     font_name: str = "Sarabun",
     use_gemini_ocr: bool = False,
     gemini_api_key: Optional[str] = None,
+    page_range: str = "",
 ) -> Dict[str, Any]:
-    """Convert PDF to Word (.docx) with Thai normalization and automatic OCR for scanned pages."""
+    """Convert PDF to Word (.docx) with Thai normalization, optional page range, and automatic OCR."""
     progress_cb(10, "กำลังวิเคราะห์หน้าเอกสาร PDF...", "Analyzing PDF pages...")
 
     pdf_doc = fitz.open(str(input_pdf))
-    total_pages = len(pdf_doc)
-    if total_pages == 0:
+    total_doc_pages = len(pdf_doc)
+    if total_doc_pages == 0:
         pdf_doc.close()
         raise ValueError("PDF file has no pages")
+
+    selected_indices = parse_page_range(page_range, total_doc_pages)
+    total_pages = len(selected_indices)
+
+    # If user selected a subset of pages, slice into a lightweight temp PDF first
+    working_pdf = input_pdf
+    if len(selected_indices) < total_doc_pages:
+        sliced_path = output_docx.parent / f"{input_pdf.stem}_sliced.pdf"
+        sliced_doc = fitz.open()
+        for idx in selected_indices:
+            sliced_doc.insert_pdf(pdf_doc, from_page=idx, to_page=idx)
+        sliced_doc.save(str(sliced_path))
+        sliced_doc.close()
+        pdf_doc.close()
+        working_pdf = sliced_path
+        pdf_doc = fitz.open(str(working_pdf))
 
     scanned_pages: List[int] = []
     native_pages: List[int] = []
@@ -225,7 +276,7 @@ def convert_pdf_to_word(
     if not scanned_pages:
         progress_cb(30, "กำลังแปลงเลย์เอาต์และฟอนต์เป็น Word...", "Converting layout & fonts to Word...")
         pdf_doc.close()
-        cv = Converter(str(input_pdf))
+        cv = Converter(str(working_pdf))
         try:
             cv.convert(str(output_docx), start=0, end=None)
         finally:

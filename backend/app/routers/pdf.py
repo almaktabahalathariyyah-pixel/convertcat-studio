@@ -22,6 +22,7 @@ async def api_pdf_to_word(
     fix_thai_vowels: bool = Form(True),
     font_name: str = Form("Sarabun"),
     use_gemini_ocr: bool = Form(False),
+    page_range: str = Form(""),
     x_gemini_api_key: Optional[str] = Header(default=None),
 ) -> JobResponse:
     job = job_manager.create_job("pdf-to-word")
@@ -40,6 +41,7 @@ async def api_pdf_to_word(
             font_name=font_name,
             use_gemini_ocr=use_gemini_ocr,
             gemini_api_key=x_gemini_api_key,
+            page_range=page_range,
         ),
     )
     return job.to_response()
