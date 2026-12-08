@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: convertcat-studio-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: starter
+    healthCheckPath: /api/health
+    envVars:
+      - key: CORS_ORIGINS
+        value: https://your-app.vercel.app,http://localhost:3000
+      - key: MAX_FILE_SIZE_MB
+        value: "100"
+      - key: FILE_TTL_MINUTES
+        value: "30"
+      - key: GEMINI_API_KEY
+        sync: false

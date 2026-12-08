@@ -1,0 +1,182 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --surface: #ffffff;
+    --surface-muted: #f5f5f7;
+    --ink: #111111;
+    --ink-muted: #6b7280;
+    --grid-line: rgba(17, 17, 17, 0.045);
+  }
+
+  .dark {
+    --surface: #141418;
+    --surface-muted: #0a0a0d;
+    --ink: #f5f5f7;
+    --ink-muted: #9ca3af;
+    --grid-line: rgba(255, 255, 255, 0.045);
+  }
+
+  body {
+    background-color: var(--surface-muted);
+    background-image:
+      linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+    background-size: 28px 28px;
+    color: var(--ink);
+    font-family: var(--font-anuphan), var(--font-sarabun), system-ui, sans-serif;
+    overflow-x: hidden;
+  }
+}
+
+.font-editorial {
+  font-family: var(--font-editorial), Georgia, serif;
+}
+
+.minimal-card {
+  background: var(--surface);
+  border: 1px solid rgba(17, 17, 17, 0.07);
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.035);
+}
+
+.dark .minimal-card {
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35);
+}
+
+.checkerboard-bg {
+  background-color: #f3f4f6;
+  background-image:
+    linear-gradient(45deg, #d1d5db 25%, transparent 25%),
+    linear-gradient(-45deg, #d1d5db 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #d1d5db 75%),
+    linear-gradient(-45deg, transparent 75%, #d1d5db 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0px;
+}
+
+.dark .checkerboard-bg {
+  background-color: #1c1c22;
+  background-image:
+    linear-gradient(45deg, #2d2d35 25%, transparent 25%),
+    linear-gradient(-45deg, #2d2d35 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #2d2d35 75%),
+    linear-gradient(-45deg, transparent 75%, #2d2d35 75%);
+}
+
+/* ===== Soft Minimal Kawaii Living Pet Motion ===== */
+@keyframes cat-breathe {
+  0%, 100% { transform: translateY(0px) scaleX(1) scaleY(1); }
+  50% { transform: translateY(-2.5px) scaleX(1.025) scaleY(0.975); }
+}
+
+@keyframes cat-curious {
+  0%, 100% { transform: translateY(0px) rotate(0deg); }
+  30% { transform: translateY(-4px) rotate(-6deg); }
+  70% { transform: translateY(-3px) rotate(6deg); }
+}
+
+@keyframes cat-munch {
+  0%, 100% { transform: scale(1) translateY(0); }
+  25% { transform: scale(1.07, 0.93) translateY(2px); }
+  50% { transform: scale(0.96, 1.05) translateY(-5px); }
+  75% { transform: scale(1.05, 0.95) translateY(1px); }
+}
+
+@keyframes cat-sleep {
+  0%, 100% { transform: translateY(3px) scaleX(1.04) scaleY(0.92); }
+  50% { transform: translateY(5px) scaleX(1.08) scaleY(0.88); }
+}
+
+@keyframes zzz-float {
+  0% { opacity: 0; transform: translate(0, 6px) scale(0.7); }
+  35% { opacity: 1; }
+  100% { opacity: 0; transform: translate(12px, -28px) scale(1.15); }
+}
+
+@keyframes treat-drop {
+  0% { opacity: 0; transform: translateY(-28px) scale(0.7) rotate(-15deg); }
+  45% { opacity: 1; transform: translateY(4px) scale(1.15) rotate(10deg); }
+  100% { opacity: 0; transform: translateY(16px) scale(0.4) rotate(25deg); }
+}
+
+@keyframes cat-bob {
+  0%, 100% { transform: translateY(0px) rotate(0deg); }
+  50% { transform: translateY(-6px) rotate(-1.5deg); }
+}
+
+@keyframes cat-joy {
+  0%, 100% { transform: translateY(0px) scale(1); }
+  35% { transform: translateY(-11px) rotate(-4deg) scale(1.04); }
+  70% { transform: translateY(-4px) rotate(3deg) scale(1.02); }
+}
+
+@keyframes wiggle {
+  0%, 100% { transform: rotate(0deg) scale(1); }
+  25% { transform: rotate(-7deg) scale(1.06); }
+  60% { transform: rotate(7deg) scale(1.06); }
+  85% { transform: rotate(-3deg) scale(1.02); }
+}
+
+@keyframes fade-up-spring {
+  0% {
+    opacity: 0;
+    transform: translateY(16px) scale(0.975);
+  }
+  72% {
+    opacity: 1;
+    transform: translateY(-2px) scale(1.005);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes heart-float {
+  0% { opacity: 1; transform: translateY(0) scale(0.7); }
+  100% { opacity: 0; transform: translateY(-34px) scale(1.2); }
+}
+
+@keyframes confetti-pop {
+  0% { opacity: 1; transform: translate(0, 0) rotate(0deg) scale(1); }
+  100% { opacity: 0; transform: translate(var(--tx, 40px), var(--ty, -60px)) rotate(280deg) scale(0.6); }
+}
+
+@keyframes shimmer-bar {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.animate-cat-breathe { animation: cat-breathe 2.6s ease-in-out infinite; }
+.animate-cat-curious { animation: cat-curious 1.8s ease-in-out infinite; }
+.animate-cat-munch { animation: cat-munch 0.55s ease-in-out 2; }
+.animate-cat-sleep { animation: cat-sleep 3.2s ease-in-out infinite; }
+.animate-zzz { animation: zzz-float 2.2s ease-out infinite; }
+.animate-treat { animation: treat-drop 0.9s ease-in forwards; }
+.animate-cat-bob { animation: cat-bob 2.8s ease-in-out infinite; }
+.animate-cat-joy { animation: cat-joy 1.15s ease-in-out infinite; }
+.animate-fade-up { animation: fade-up-spring 0.5s cubic-bezier(0.22, 1.2, 0.36, 1) both; }
+.animate-heart-float { animation: heart-float 0.85s ease-out forwards; }
+.animate-confetti { animation: confetti-pop 1.05s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+
+.group:hover .group-hover-wiggle {
+  animation: wiggle 0.48s ease-in-out;
+}
+
+.squish-btn {
+  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s ease, box-shadow 0.2s ease;
+}
+.squish-btn:hover {
+  transform: translateY(-2px);
+}
+.squish-btn:active {
+  transform: translateY(0.5px) scale(0.96);
+}
+
+.shimmer-progress {
+  background-size: 200% 100%;
+  animation: shimmer-bar 1.6s linear infinite;
+}
