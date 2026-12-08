@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { useApp } from "@/components/AppContext";
 import { formatBytes } from "@/lib/tools";
+import { rewardPetForConversion } from "@/lib/pet";
 
 interface PageItem {
   id: string;
@@ -28,7 +29,9 @@ interface PageItem {
 export default function OrganizePdfTool({ initialFile }: { initialFile?: File | null }) {
   const { lang, pushHistory } = useApp();
   const [file, setFile] = useState<File | null>(null);
+  const [dragging, setDragging] = useState(false);
   const [pages, setPages] = useState<PageItem[]>([]);
+  const [splitRawFiles, setSplitRawFiles] = useState<{ name: string; url: string; size: number }[]>([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -140,6 +143,8 @@ export default function OrganizePdfTool({ initialFile }: { initialFile?: File | 
       setDownloadUrl(URL.createObjectURL(blob));
       setDownloadName(outName);
       setDownloadSize(blob.size);
+      setSplitRawFiles([]);
+      rewardPetForConversion();
       pushHistory({
         id: `org-${Date.now()}`,
         toolId: "organize-pdf",
@@ -167,6 +172,7 @@ export default function OrganizePdfTool({ initialFile }: { initialFile?: File | 
       const zip = new JSZip();
       const stem = file.name.replace(/\.pdf$/i, "");
 
+      const rawList: { name: string; url: string; size: number }[] = [];
       for (let i = 0; i < pages.length; i++) {
         const item = pages[i];
         const single = await PDFDocument.create();
@@ -176,14 +182,19 @@ export default function OrganizePdfTool({ initialFile }: { initialFile?: File | 
         }
         single.addPage(copied);
         const bytes = await single.save();
-        zip.file(`${stem}_page_${String(i + 1).padStart(3, "0")}.pdf`, bytes);
+        const pName = `${stem}_page_${String(i + 1).padStart(3, "0")}.pdf`;
+        const pBlob = new Blob([bytes.buffer as ArrayBuffer], { type: "application/pdf" });
+        rawList.push({ name: pName, url: URL.createObjectURL(pBlob), size: pBlob.size });
+        zip.file(pName, bytes);
       }
 
       const zipBlob = await zip.generateAsync({ type: "blob" });
       const outName = `${stem}_split_pages.zip`;
+      setSplitRawFiles(rawList);
       setDownloadUrl(URL.createObjectURL(zipBlob));
       setDownloadName(outName);
       setDownloadSize(zipBlob.size);
+      rewardPetForConversion();
     } catch (e) {
       setError(String(e));
     } finally {
@@ -193,8 +204,25 @@ export default function OrganizePdfTool({ initialFile }: { initialFile?: File | 
 
   return (
     <div className="space-y-5">
-      <label className="flex cursor-pointer flex-col items-center justify-center rounded-3xl border-2 border-dashed border-rose-300 bg-rose-50/40 p-7 text-center transition hover:bg-rose-50 dark:border-rose-900/70 dark:bg-rose-950/20">
-        <UploadCloud className="h-9 w-9 text-rose-500" />
+      <label
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragging(false);
+          const f = e.dataTransfer.files?.[0];
+          if (f && f.name.toLowerCase().endsWith(".pdf")) loadPdf(f);
+        }}
+        className={`minimal-card flex cursor-pointer flex-col items-center justify-center rounded-[26px] border-2 border-dashed p-7 text-center transition ${
+          dragging
+            ? "border-neutral-900 bg-neutral-100 dark:border-white dark:bg-neutral-800"
+            : "border-neutral-300/90 hover:border-neutral-900 dark:border-neutral-700 dark:hover:border-white"
+        }`}
+      >
+        <UploadCloud className="h-9 w-9 text-neutral-800 dark:text-neutral-200" />
         <span className="mt-2 text-sm font-bold text-slate-900 dark:text-white">
           {file
             ? file.name
@@ -316,12 +344,12 @@ export default function OrganizePdfTool({ initialFile }: { initialFile?: File | 
             ))}
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
               onClick={() => buildPdf(false)}
               disabled={saving}
-              className="inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-rose-500 to-orange-500 px-5 py-3 text-sm font-extrabold text-white shadow-md hover:brightness-105 disabled:opacity-50"
+              className="squish-btn inline-flex items-center gap-2 rounded-full bg-neutral-900 px-5 py-3 text-sm font-extrabold text-white shadow-md disabled:opacity-40 dark:bg-white dark:text-neutral-900"
             >
               <Scissors className="h-4 w-4" />
               {lang === "th" ? "บันทึกไฟล์ที่จัดหน้าใหม่" : "Save Organized PDF"}
@@ -331,7 +359,7 @@ export default function OrganizePdfTool({ initialFile }: { initialFile?: File | 
               type="button"
               onClick={() => buildPdf(true)}
               disabled={saving}
-              className="inline-flex items-center gap-2 rounded-2xl border border-orange-300 bg-orange-50 px-5 py-3 text-sm font-bold text-orange-700 hover:bg-orange-100 dark:border-orange-800 dark:bg-orange-950/40 dark:text-orange-300"
+              className="squish-btn inline-flex items-center gap-2 rounded-full border border-neutral-300 bg-white px-5 py-3 text-sm font-bold text-neutral-800 hover:border-neutral-900 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
             >
               {lang === "th" ? "แยกเฉพาะหน้าที่ติ๊กเลือก" : "Extract Selected Pages"}
             </button>
@@ -340,9 +368,9 @@ export default function OrganizePdfTool({ initialFile }: { initialFile?: File | 
               type="button"
               onClick={splitEachPageZip}
               disabled={saving}
-              className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-5 py-3 text-sm font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+              className="squish-btn inline-flex items-center gap-2 rounded-full border border-neutral-300 bg-white px-5 py-3 text-sm font-bold text-neutral-800 hover:border-neutral-900 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
             >
-              {lang === "th" ? "แยกทุกหน้าเป็นไฟล์เดี่ยว (ZIP)" : "Split Every Page (ZIP)"}
+              {lang === "th" ? "แยกทุกหน้าเป็นไฟล์เดี่ยว (ZIP / ไฟล์ดิบ)" : "Split Every Page (ZIP / Raw)"}
             </button>
           </div>
         </>
@@ -355,19 +383,62 @@ export default function OrganizePdfTool({ initialFile }: { initialFile?: File | 
       )}
 
       {downloadUrl && (
-        <div className="flex items-center justify-between rounded-2xl border border-emerald-200 bg-emerald-50 p-4 dark:border-emerald-900 dark:bg-emerald-950/30">
-          <div>
-            <div className="text-sm font-bold text-emerald-800 dark:text-emerald-300">{downloadName}</div>
-            <div className="text-xs text-emerald-600 dark:text-emerald-400">{formatBytes(downloadSize)}</div>
+        <div className="minimal-card space-y-3 rounded-2xl p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="text-sm font-bold text-neutral-900 dark:text-white">{downloadName}</div>
+              <div className="text-xs text-neutral-500">{formatBytes(downloadSize)}</div>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <a
+                href={downloadUrl}
+                download={downloadName}
+                className="squish-btn inline-flex items-center gap-2 rounded-full bg-emerald-600 px-5 py-2.5 text-xs font-extrabold text-white shadow hover:bg-emerald-700"
+              >
+                <Download className="h-4 w-4" />
+                {splitRawFiles.length > 0
+                  ? lang === "th" ? "ดาวน์โหลดรวม ZIP" : "Download ZIP"
+                  : lang === "th" ? "ดาวน์โหลด" : "Download"}
+              </a>
+              {splitRawFiles.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    splitRawFiles.forEach((f, idx) => {
+                      setTimeout(() => {
+                        const a = document.createElement("a");
+                        a.href = f.url;
+                        a.download = f.name;
+                        document.body.appendChild(a);
+                        a.click();
+                        a.remove();
+                      }, idx * 180);
+                    });
+                  }}
+                  className="squish-btn inline-flex items-center gap-1.5 rounded-full border border-neutral-300 bg-white px-4 py-2.5 text-xs font-bold text-neutral-800 hover:border-neutral-900 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  {lang === "th" ? `โหลดไฟล์ดิบแยกทุกหน้า (${splitRawFiles.length})` : `Download All Raw (${splitRawFiles.length})`}
+                </button>
+              )}
+            </div>
           </div>
-          <a
-            href={downloadUrl}
-            download={downloadName}
-            className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-5 py-2.5 text-sm font-extrabold text-white shadow hover:bg-emerald-600"
-          >
-            <Download className="h-4 w-4" />
-            {lang === "th" ? "ดาวน์โหลด" : "Download"}
-          </a>
+
+          {splitRawFiles.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 border-t border-neutral-100 pt-3 dark:border-neutral-800">
+              {splitRawFiles.map((f, i) => (
+                <a
+                  key={f.name}
+                  href={f.url}
+                  download={f.name}
+                  className="inline-flex items-center gap-1 rounded-full border border-neutral-200 bg-neutral-50 px-3 py-1 text-[11px] font-bold text-neutral-700 hover:border-neutral-900 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200"
+                >
+                  <Download className="h-3 w-3" />
+                  {lang === "th" ? `หน้า ${i + 1}` : `Page ${i + 1}`}
+                </a>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>

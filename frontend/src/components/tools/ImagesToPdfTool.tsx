@@ -5,6 +5,7 @@ import { PDFDocument } from "pdf-lib";
 import { ArrowLeft, ArrowRight, Download, ImagePlus, Trash2 } from "lucide-react";
 import { useApp } from "@/components/AppContext";
 import { formatBytes } from "@/lib/tools";
+import { rewardPetForConversion } from "@/lib/pet";
 
 interface ImgItem {
   id: string;
@@ -15,6 +16,7 @@ interface ImgItem {
 export default function ImagesToPdfTool({ initialFile }: { initialFile?: File | null }) {
   const { lang, pushHistory } = useApp();
   const [images, setImages] = useState<ImgItem[]>([]);
+  const [dragging, setDragging] = useState(false);
   const [pageSize, setPageSize] = useState<"a4" | "letter" | "fit">("a4");
   const [orientation, setOrientation] = useState<"portrait" | "landscape">("portrait");
   const [margin, setMargin] = useState<number>(24);
@@ -112,6 +114,7 @@ export default function ImagesToPdfTool({ initialFile }: { initialFile?: File | 
       const blob = new Blob([outBytes.buffer as ArrayBuffer], { type: "application/pdf" });
       setResultUrl(URL.createObjectURL(blob));
       setResultSize(blob.size);
+      rewardPetForConversion();
       pushHistory({
         id: `img2pdf-${Date.now()}`,
         toolId: "images-to-pdf",
@@ -131,8 +134,24 @@ export default function ImagesToPdfTool({ initialFile }: { initialFile?: File | 
 
   return (
     <div className="space-y-5">
-      <label className="flex cursor-pointer flex-col items-center justify-center rounded-3xl border-2 border-dashed border-orange-300 bg-orange-50/40 p-8 text-center transition hover:bg-orange-50 dark:border-orange-900/70 dark:bg-orange-950/20">
-        <ImagePlus className="h-10 w-10 text-orange-500" />
+      <label
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragging(false);
+          if (e.dataTransfer.files?.length) addImages(e.dataTransfer.files);
+        }}
+        className={`minimal-card flex cursor-pointer flex-col items-center justify-center rounded-[26px] border-2 border-dashed p-8 text-center transition ${
+          dragging
+            ? "border-neutral-900 bg-neutral-100 dark:border-white dark:bg-neutral-800"
+            : "border-neutral-300/90 hover:border-neutral-900 dark:border-neutral-700 dark:hover:border-white"
+        }`}
+      >
+        <ImagePlus className="h-9 w-9 text-neutral-800 dark:text-neutral-200" />
         <span className="mt-2 text-sm font-bold text-slate-900 dark:text-white">
           {lang === "th" ? "เลือกรูปภาพ JPG / PNG / WebP หลายรูปพร้อมกัน" : "Select JPG / PNG / WebP images"}
         </span>
@@ -245,7 +264,7 @@ export default function ImagesToPdfTool({ initialFile }: { initialFile?: File | 
           type="button"
           onClick={handleBuild}
           disabled={building || images.length === 0}
-          className="inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-rose-500 to-orange-500 px-6 py-3 text-sm font-extrabold text-white shadow-md hover:brightness-105 disabled:opacity-50"
+          className="squish-btn inline-flex items-center gap-2 rounded-full bg-neutral-900 px-6 py-3 text-sm font-extrabold text-white shadow-md disabled:opacity-40 dark:bg-white dark:text-neutral-900"
         >
           {building
             ? lang === "th" ? "กำลังสร้าง PDF..." : "Building PDF..."

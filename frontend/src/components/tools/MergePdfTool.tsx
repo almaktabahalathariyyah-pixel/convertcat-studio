@@ -5,6 +5,7 @@ import { PDFDocument } from "pdf-lib";
 import { ArrowDown, ArrowUp, Download, FilePlus2, Layers, Trash2 } from "lucide-react";
 import { useApp } from "@/components/AppContext";
 import { formatBytes } from "@/lib/tools";
+import { rewardPetForConversion } from "@/lib/pet";
 
 interface PdfEntry {
   id: string;
@@ -15,6 +16,7 @@ interface PdfEntry {
 export default function MergePdfTool({ initialFile }: { initialFile?: File | null }) {
   const { lang, pushHistory } = useApp();
   const [entries, setEntries] = useState<PdfEntry[]>([]);
+  const [dragging, setDragging] = useState(false);
   const [merging, setMerging] = useState(false);
   const [error, setError] = useState("");
   const [resultUrl, setResultUrl] = useState<string | null>(null);
@@ -78,6 +80,7 @@ export default function MergePdfTool({ initialFile }: { initialFile?: File | nul
       const url = URL.createObjectURL(blob);
       setResultUrl(url);
       setResultSize(blob.size);
+      rewardPetForConversion();
       pushHistory({
         id: `merge-${Date.now()}`,
         toolId: "merge-pdf",
@@ -97,8 +100,24 @@ export default function MergePdfTool({ initialFile }: { initialFile?: File | nul
 
   return (
     <div className="space-y-5">
-      <label className="flex cursor-pointer flex-col items-center justify-center rounded-3xl border-2 border-dashed border-rose-300 bg-rose-50/40 p-8 text-center transition hover:bg-rose-50 dark:border-rose-900/70 dark:bg-rose-950/20">
-        <FilePlus2 className="h-10 w-10 text-rose-500" />
+      <label
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragging(false);
+          if (e.dataTransfer.files?.length) addFiles(e.dataTransfer.files);
+        }}
+        className={`minimal-card flex cursor-pointer flex-col items-center justify-center rounded-[26px] border-2 border-dashed p-8 text-center transition ${
+          dragging
+            ? "border-neutral-900 bg-neutral-100 dark:border-white dark:bg-neutral-800"
+            : "border-neutral-300/90 hover:border-neutral-900 dark:border-neutral-700 dark:hover:border-white"
+        }`}
+      >
+        <FilePlus2 className="h-9 w-9 text-neutral-800 dark:text-neutral-200" />
         <span className="mt-2 text-sm font-bold text-slate-900 dark:text-white">
           {lang === "th" ? "คลิกหรือลากไฟล์ PDF หลายไฟล์มาวางที่นี่" : "Click or drop multiple PDF files here"}
         </span>
@@ -175,7 +194,7 @@ export default function MergePdfTool({ initialFile }: { initialFile?: File | nul
           type="button"
           onClick={handleMerge}
           disabled={merging || entries.length < 2}
-          className="inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-rose-500 to-orange-500 px-6 py-3 text-sm font-extrabold text-white shadow-md transition hover:brightness-105 disabled:opacity-50"
+          className="squish-btn inline-flex items-center gap-2 rounded-full bg-neutral-900 px-6 py-3 text-sm font-extrabold text-white shadow-md disabled:opacity-40 dark:bg-white dark:text-neutral-900"
         >
           <Layers className="h-4 w-4" />
           {merging

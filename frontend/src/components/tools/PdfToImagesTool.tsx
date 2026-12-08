@@ -1,11 +1,18 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import JSZip from "jszip";
-import { Download, Images, UploadCloud } from "lucide-react";
+import { Archive, Download, FileDown, Images, UploadCloud } from "lucide-react";
 import { useApp } from "@/components/AppContext";
 import { formatBytes } from "@/lib/tools";
 import { rewardPetForConversion } from "@/lib/pet";
+
+interface RenderedPage {
+  pageNum: number;
+  name: string;
+  url: string;
+  size: number;
+}
 
 function parsePageRange(raw: string, total: number): number[] {
   const trimmed = raw.trim();
@@ -32,6 +39,7 @@ function parsePageRange(raw: string, total: number): number[] {
 export default function PdfToImagesTool({ initialFile }: { initialFile?: File | null }) {
   const { lang, pushHistory } = useApp();
   const [file, setFile] = useState<File | null>(null);
+  const [dragging, setDragging] = useState(false);
   const [totalPages, setTotalPages] = useState<number>(0);
   const [pageScope, setPageScope] = useState<"all" | "custom">("all");
   const [pageRange, setPageRange] = useState("");
@@ -39,16 +47,26 @@ export default function PdfToImagesTool({ initialFile }: { initialFile?: File | 
   const [scale, setScale] = useState<number>(2);
   const [converting, setConverting] = useState(false);
   const [progress, setProgress] = useState(0);
-  const [previews, setPreviews] = useState<{ pageNum: number; url: string }[]>([]);
-  const [downloadUrl, setDownloadUrl] = useState<string | null>(null);
-  const [downloadName, setDownloadName] = useState("images.zip");
-  const [downloadSize, setDownloadSize] = useState(0);
+  const [renderedPages, setRenderedPages] = useState<RenderedPage[]>([]);
+  const [zipUrl, setZipUrl] = useState<string | null>(null);
+  const [zipName, setZipName] = useState("images.zip");
+  const [zipSize, setZipSize] = useState(0);
   const [error, setError] = useState("");
 
+  const urlsToRevokeRef = useRef<string[]>([]);
+
+  const cleanupUrls = () => {
+    urlsToRevokeRef.current.forEach((u) => URL.revokeObjectURL(u));
+    urlsToRevokeRef.current = [];
+  };
+
+  useEffect(() => () => cleanupUrls(), []);
+
   const inspectFile = async (f: File) => {
+    cleanupUrls();
     setFile(f);
-    setDownloadUrl(null);
-    setPreviews([]);
+    setZipUrl(null);
+    setRenderedPages([]);
     setError("");
     try {
       const pdfjs = await import("pdfjs-dist");
@@ -65,6 +83,7 @@ export default function PdfToImagesTool({ initialFile }: { initialFile?: File | 
     if (initialFile && initialFile.name.toLowerCase().endsWith(".pdf")) {
       inspectFile(initialFile);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialFile]);
 
   const selectedPages = useMemo(() => {
@@ -75,11 +94,12 @@ export default function PdfToImagesTool({ initialFile }: { initialFile?: File | 
 
   const handleConvert = async () => {
     if (!file) return;
+    cleanupUrls();
     setConverting(true);
     setProgress(5);
     setError("");
-    setPreviews([]);
-    setDownloadUrl(null);
+    setRenderedPages([]);
+    setZipUrl(null);
 
     try {
       const pdfjs = await import("pdfjs-dist");
@@ -102,7 +122,8 @@ export default function PdfToImagesTool({ initialFile }: { initialFile?: File | 
 
       const mime = fmt === "jpg" ? "image/jpeg" : fmt === "webp" ? "image/webp" : "image/png";
       const stem = file.name.replace(/\.pdf$/i, "");
-      const blobs: { pageNum: number; name: string; blob: Blob; url: string }[] = [];
+      const results: RenderedPage[] = [];
+      const zip = new JSZip();
 
       for (let idx = 0; idx < pagesToRender.length; idx++) {
         const pageNum = pagesToRender[idx];
@@ -123,27 +144,24 @@ export default function PdfToImagesTool({ initialFile }: { initialFile?: File | 
           canvas.toBlob((b) => resolve(b!), mime, 0.92)
         );
         const pageName = `${stem}_page_${String(pageNum).padStart(3, "0")}.${fmt}`;
-        blobs.push({ pageNum, name: pageName, blob, url: URL.createObjectURL(blob) });
-        setProgress(Math.round(((idx + 1) / pagesToRender.length) * 90));
+        const url = URL.createObjectURL(blob);
+        urlsToRevokeRef.current.push(url);
+        results.push({ pageNum, name: pageName, url, size: blob.size });
+        zip.file(pageName, blob);
+        setProgress(Math.round(((idx + 1) / pagesToRender.length) * 88));
       }
 
-      setPreviews(blobs.slice(0, 12).map((b) => ({ pageNum: b.pageNum, url: b.url })));
+      setRenderedPages(results);
 
-      let outSize = 0;
-      if (blobs.length === 1) {
-        setDownloadUrl(blobs[0].url);
-        setDownloadName(blobs[0].name);
-        outSize = blobs[0].blob.size;
-        setDownloadSize(outSize);
-      } else {
-        const zip = new JSZip();
-        blobs.forEach((b) => zip.file(b.name, b.blob));
+      let outSize = results[0].size;
+      if (results.length > 1) {
         const zipBlob = await zip.generateAsync({ type: "blob" });
-        const outName = `${stem}_images.zip`;
-        setDownloadUrl(URL.createObjectURL(zipBlob));
-        setDownloadName(outName);
+        const zUrl = URL.createObjectURL(zipBlob);
+        urlsToRevokeRef.current.push(zUrl);
+        setZipUrl(zUrl);
+        setZipName(`${stem}_images.zip`);
+        setZipSize(zipBlob.size);
         outSize = zipBlob.size;
-        setDownloadSize(outSize);
       }
 
       setProgress(100);
@@ -153,7 +171,7 @@ export default function PdfToImagesTool({ initialFile }: { initialFile?: File | 
         toolId: "pdf-to-images",
         toolNameTh: "PDF เป็นรูปภาพ",
         toolNameEn: "PDF to Images",
-        filename: blobs.length === 1 ? blobs[0].name : `${stem}_images.zip`,
+        filename: results.length === 1 ? results[0].name : `${stem}_images.zip`,
         outputSize: outSize,
         createdAt: new Date().toISOString(),
         mode: "client",
@@ -165,9 +183,39 @@ export default function PdfToImagesTool({ initialFile }: { initialFile?: File | 
     }
   };
 
+  const downloadAllIndividual = () => {
+    renderedPages.forEach((p, idx) => {
+      setTimeout(() => {
+        const a = document.createElement("a");
+        a.href = p.url;
+        a.download = p.name;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      }, idx * 180);
+    });
+  };
+
   return (
     <div className="space-y-5">
-      <label className="minimal-card flex cursor-pointer flex-col items-center justify-center rounded-[26px] border-2 border-dashed border-neutral-300/90 p-8 text-center transition hover:border-neutral-900 dark:border-neutral-700 dark:hover:border-white">
+      <label
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragging(false);
+          const f = e.dataTransfer.files?.[0];
+          if (f && f.name.toLowerCase().endsWith(".pdf")) inspectFile(f);
+        }}
+        className={`minimal-card flex cursor-pointer flex-col items-center justify-center rounded-[26px] border-2 border-dashed p-8 text-center transition ${
+          dragging
+            ? "border-neutral-900 bg-neutral-100 dark:border-white dark:bg-neutral-800"
+            : "border-neutral-300/90 hover:border-neutral-900 dark:border-neutral-700 dark:hover:border-white"
+        }`}
+      >
         <UploadCloud className="h-9 w-9 text-neutral-800 dark:text-neutral-200" />
         <span className="mt-2.5 text-sm font-bold text-neutral-900 dark:text-white">
           {file
@@ -289,7 +337,7 @@ export default function PdfToImagesTool({ initialFile }: { initialFile?: File | 
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-2.5">
         <button
           type="button"
           onClick={handleConvert}
@@ -302,30 +350,70 @@ export default function PdfToImagesTool({ initialFile }: { initialFile?: File | 
             : lang === "th" ? "แปลงเป็นรูปภาพทันที →" : "Convert to Images →"}
         </button>
 
-        {downloadUrl && (
+        {/* Download Option 1: Single file OR ZIP */}
+        {renderedPages.length === 1 && (
           <a
-            href={downloadUrl}
-            download={downloadName}
+            href={renderedPages[0].url}
+            download={renderedPages[0].name}
             className="squish-btn inline-flex items-center gap-2 rounded-full bg-emerald-600 px-6 py-3 text-sm font-extrabold text-white shadow-md hover:bg-emerald-700"
           >
             <Download className="h-4 w-4" />
-            {lang === "th" ? `ดาวน์โหลด (${formatBytes(downloadSize)})` : `Download (${formatBytes(downloadSize)})`}
+            {lang === "th"
+              ? `ดาวน์โหลดไฟล์รูป (${formatBytes(renderedPages[0].size)})`
+              : `Download Image (${formatBytes(renderedPages[0].size)})`}
           </a>
+        )}
+
+        {renderedPages.length > 1 && zipUrl && (
+          <>
+            <a
+              href={zipUrl}
+              download={zipName}
+              className="squish-btn inline-flex items-center gap-2 rounded-full bg-emerald-600 px-5 py-3 text-xs font-extrabold text-white shadow-md hover:bg-emerald-700"
+            >
+              <Archive className="h-4 w-4" />
+              {lang === "th"
+                ? `ดาวน์โหลดรวม ZIP (${formatBytes(zipSize)})`
+                : `Download ZIP (${formatBytes(zipSize)})`}
+            </a>
+
+            <button
+              type="button"
+              onClick={downloadAllIndividual}
+              className="squish-btn inline-flex items-center gap-2 rounded-full border border-neutral-300 bg-white px-5 py-3 text-xs font-extrabold text-neutral-800 hover:border-neutral-900 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
+            >
+              <FileDown className="h-4 w-4" />
+              {lang === "th"
+                ? `ดาวน์โหลดไฟล์ดิบแยกทีละรูป (${renderedPages.length} ไฟล์)`
+                : `Download Raw Files (${renderedPages.length})`}
+            </button>
+          </>
         )}
       </div>
 
-      {previews.length > 0 && (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {previews.map((item) => (
-            <div key={item.pageNum} className="minimal-card overflow-hidden rounded-2xl p-2">
+      {/* Every page preview card has its own 1-click raw file download button */}
+      {renderedPages.length > 0 && (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+          {renderedPages.map((item) => (
+            <div key={item.pageNum} className="minimal-card flex flex-col justify-between overflow-hidden rounded-2xl p-2.5">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={item.url}
                 alt={`Page ${item.pageNum}`}
-                className="h-40 w-full rounded-xl bg-neutral-50 object-contain"
+                className="h-40 w-full rounded-xl bg-neutral-50 object-contain dark:bg-neutral-800"
               />
-              <div className="mt-1.5 text-center font-mono text-[10px] font-bold text-neutral-400">
-                #{item.pageNum}
+              <div className="mt-2 flex items-center justify-between gap-1">
+                <span className="font-mono text-[11px] font-bold text-neutral-500">
+                  #{item.pageNum} • {formatBytes(item.size)}
+                </span>
+                <a
+                  href={item.url}
+                  download={item.name}
+                  className="squish-btn inline-flex items-center gap-1 rounded-full bg-neutral-900 px-2.5 py-1 text-[10px] font-bold text-white dark:bg-white dark:text-neutral-900"
+                >
+                  <Download className="h-3 w-3" />
+                  {fmt.toUpperCase()}
+                </a>
               </div>
             </div>
           ))}

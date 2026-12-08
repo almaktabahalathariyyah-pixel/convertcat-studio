@@ -19,6 +19,7 @@ export default function BackendStudioTool({
   const isMulti = tool.id === "image-convert";
 
   const [files, setFiles] = useState<File[]>([]);
+  const [dragging, setDragging] = useState(false);
   const [beforePreview, setBeforePreview] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -203,8 +204,24 @@ export default function BackendStudioTool({
 
   return (
     <div className="space-y-5">
-      {/* File Dropzone */}
-      <label className="minimal-card flex cursor-pointer flex-col items-center justify-center rounded-[26px] border-2 border-dashed border-neutral-300/90 p-8 text-center transition hover:border-neutral-900 dark:border-neutral-700 dark:hover:border-white">
+      {/* File Dropzone (supports both click & drag-and-drop) */}
+      <label
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragging(false);
+          if (e.dataTransfer.files?.length) onSelectFiles(e.dataTransfer.files);
+        }}
+        className={`minimal-card flex cursor-pointer flex-col items-center justify-center rounded-[26px] border-2 border-dashed p-8 text-center transition ${
+          dragging
+            ? "border-neutral-900 bg-neutral-100 dark:border-white dark:bg-neutral-800"
+            : "border-neutral-300/90 hover:border-neutral-900 dark:border-neutral-700 dark:hover:border-white"
+        }`}
+      >
         <UploadCloud className="h-9 w-9 text-neutral-800 dark:text-neutral-200" />
         <span className="mt-2.5 text-sm font-bold text-neutral-900 dark:text-white">
           {lang === "th"
