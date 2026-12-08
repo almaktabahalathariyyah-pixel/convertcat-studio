@@ -4,6 +4,7 @@ import "./globals.css";
 import { AppProvider } from "@/components/AppContext";
 import Navbar from "@/components/Navbar";
 import FloatingPetWidget from "@/components/FloatingPetWidget";
+import { Analytics } from "@vercel/analytics/react";
 
 const anuphan = Anuphan({
   subsets: ["thai", "latin"],
@@ -42,6 +43,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <Navbar />
           <main className="flex-1">{children}</main>
           <FloatingPetWidget />
+          <Analytics />
           <footer className="mt-16 border-t border-neutral-200/70 bg-white/60 py-7 text-center text-xs text-neutral-500 backdrop-blur-xs dark:border-neutral-800/80 dark:bg-neutral-950/60 dark:text-neutral-400">
             <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 sm:px-6">
               <span>ฟรี 100% • ไม่ติดลายน้ำ • ลบไฟล์อัตโนมัติใน 30 นาที</span>

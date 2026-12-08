@@ -14,6 +14,7 @@ import {
   RefreshCw,
   Music,
   Film,
+  PenTool,
 } from "lucide-react";
 
 export function ToolIcon({ toolId, className = "h-5 w-5" }: { toolId: string; className?: string }) {
@@ -42,6 +43,8 @@ export function ToolIcon({ toolId, className = "h-5 w-5" }: { toolId: string; cl
       return <Music className={className} />;
     case "video-convert":
       return <Film className={className} />;
+    case "sign-pdf":
+      return <PenTool className={className} />;
     default:
       return <FileText className={className} />;
   }
